@@ -9,11 +9,14 @@ window.PORTFOLIO_EXPERIENCES.push({
     color: 'neon-blue',
     period: 'May 2025 - Present',
     achievements: [
-        'I am responsible for the development and delivery of production-grade AI systems across multiple clientprojects, including LLM pipelines, computer vision, RAG architectures, custom model training, and multi-tenant AI agents. Solutions included end-to-end REST APIs (FastAPI) integrated with asynchronous workers (Azure Service Bus), deployed on Azure Kubernetes Service with CI/CD pipelines (Azure DevOps).',
-        'Developed a computer vision pipeline combining object detection , visual matching (OpenCV) and language model analysis (GPT / Azure OpenAI) to automate damage assessment from images.',
-        'Built RAG systems with hybrid search using both cloud-hosted and locally-served open-source LLMs (vLLM, Llama3, Mistral), containerized via Docker.',
-        'Developed a multi-tenant AI agent integrating with an MCP Server (Azure Container Apps) for tenant-isolated knowledge retrieval.',
-        'Also acted as technical consultant, evaluating architectures and delivering structured recommendations for AI systems in production.',
-        'All projects involved direct client engagement, translating business requirements into scalable AI solutions, with code versioning (Git) and structured documentation throughout.',
+        'Developed enterprise machine learning and AI solutions for Brazilian and international clients, covering computer vision, LLMs, RAG, and intelligent document processing.',
+        'Developed custom document classification models, including dataset curation, iterative training, model evaluation, and class refinement.',
+        'Built computer vision pipelines combining object detection, visual matching, and language models for industrial and automotive applications.',
+        'Developed RAG architectures using hybrid search, embeddings, and open-weight LLMs, including proof-of-concept agentic systems integrated with MCP servers.',
+        'Deployed language models on GPU infrastructure using vLLM and Docker, addressing model serving, context management, and GPU memory constraints.',
+        'Developed REST APIs and asynchronous processing architectures using FastAPI, Azure Service Bus, Kubernetes, and CI/CD pipelines.',
+        'Contributed to data pipeline modernization initiatives involving Microsoft Fabric and ETL workloads.',
+        'Provided technical consulting, architecture assessments, and recommendations for existing enterprise AI systems.',
+        'Developed technical training programs on NVIDIA AI Enterprise, covering GPU virtualization, inference services, monitoring, and troubleshooting.',
     ]
 });
