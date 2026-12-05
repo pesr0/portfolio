@@ -2,7 +2,7 @@
 // Requires React 18 + ReactDOM 18 loaded as CDN globals (no Babel needed).
 // Load with: <script src="OrganicDataViz.jsx"></script>
 
-const { useRef, useEffect } = React;
+const { useRef, useEffect, useState } = React;
 
 // Portfolio colors: #00f3ff (neon-blue) and #b026ff (neon-purple)
 const CYAN   = [0, 243, 255];
@@ -327,22 +327,386 @@ function drawDataFlow(ctx, s, dt, mx, my, W, H) {
     });
 }
 
+// ─── Scene 5: Vector Field ───────────────────────────────────────────────────
+
+function initVector() { return { time: 0 }; }
+
+function drawVector(ctx, s, dt, mx, my, W, H) {
+    s.time += dt;
+    for (let y = 18; y < H; y += 23) {
+        for (let x = 18; x < W; x += 23) {
+            const dx = x - mx, dy = y - my, d = Math.hypot(dx, dy);
+            const influence = Math.exp(-d * d / 18000);
+            const base = Math.sin(y * 0.012 + s.time * 0.00035) * 0.7;
+            const vx = Math.cos(base) - dy / Math.max(d, 1) * influence * 3;
+            const vy = Math.sin(base) + dx / Math.max(d, 1) * influence * 3;
+            const angle = Math.atan2(vy, vx);
+            const length = 9 + influence * 8;
+            const ex = x + Math.cos(angle) * length, ey = y + Math.sin(angle) * length;
+            ctx.beginPath();
+            ctx.moveTo(x, y); ctx.lineTo(ex, ey);
+            ctx.moveTo(ex - Math.cos(angle - 0.55) * 4, ey - Math.sin(angle - 0.55) * 4);
+            ctx.lineTo(ex, ey);
+            ctx.lineTo(ex - Math.cos(angle + 0.55) * 4, ey - Math.sin(angle + 0.55) * 4);
+            ctx.strokeStyle = rgb(influence > 0.4 ? PURPLE : CYAN, 0.25 + influence * 0.6);
+            ctx.lineWidth = 1;
+            ctx.stroke();
+        }
+    }
+}
+
+// ─── Scene 6: Data Surface ───────────────────────────────────────────────────
+
+function initSurface(W, H) { return { time: 0, mx: W / 2, my: H / 2, waves: [], cooldown: 0 }; }
+
+function drawSurface(ctx, s, dt, mx, my, W, H) {
+    s.time += dt;
+    s.cooldown -= dt;
+    if (Math.hypot(mx - s.mx, my - s.my) > 3 && s.cooldown <= 0) {
+        s.waves.push({ x: mx, y: my, age: 0 });
+        s.cooldown = 100;
+    }
+    s.mx = mx; s.my = my;
+    s.waves.forEach(w => { w.age += dt; });
+    s.waves = s.waves.filter(w => w.age < 2200);
+    const rows = 18, cols = 23, points = [];
+    for (let row = 0; row <= rows; row++) {
+        const line = [];
+        for (let col = 0; col <= cols; col++) {
+            const depth = row / rows;
+            const x = W / 2 + (col / cols - 0.5) * W * (0.48 + depth * 0.46);
+            const y = H * 0.22 + depth * H * 0.6;
+            const d = Math.hypot(x - mx, y - my);
+            let z = Math.sin(col * 0.4 + row * 0.35 + s.time * 0.001) * 5;
+            z += 40 * Math.exp(-d * d / 6500);
+            s.waves.forEach(w => {
+                const distance = Math.hypot(x - w.x, y - w.y);
+                const front = distance - w.age * 0.16;
+                z += Math.sin(front * 0.08) * Math.exp(-front * front / 1800) * 13 * (1 - w.age / 2200);
+            });
+            line.push({ x, y: y + z, d });
+        }
+        points.push(line);
+    }
+    ctx.lineWidth = 0.7;
+    points.forEach((line, row) => line.forEach((p, col) => {
+        ctx.beginPath();
+        if (col) { ctx.moveTo(line[col - 1].x, line[col - 1].y); ctx.lineTo(p.x, p.y); }
+        if (row) { ctx.moveTo(points[row - 1][col].x, points[row - 1][col].y); ctx.lineTo(p.x, p.y); }
+        ctx.strokeStyle = rgb(p.d < 85 ? PURPLE : CYAN, 0.26);
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.d < 85 ? 2 : 1.2, 0, Math.PI * 2);
+        ctx.fillStyle = rgb(p.d < 85 ? PURPLE : CYAN, 0.8); ctx.fill();
+    }));
+}
+
+// ─── Scene 7: Classification Boundary ────────────────────────────────────────
+
+function initClassification(W, H) {
+    return { time: 0, points: Array.from({ length: 110 }, () => ({ x: rnd(20, W - 20), y: rnd(25, H - 25), phase: rnd(0, Math.PI * 2) })) };
+}
+
+function drawClassification(ctx, s, dt, mx, my, W, H) {
+    s.time += dt;
+    const boundary = x => H / 2 + Math.sin(x * 0.013 + s.time * 0.0004) * 38
+        + (my - H / 2) * Math.exp(-Math.pow((x - mx) / 95, 2)) * 0.85;
+    [CYAN, PURPLE].forEach((color, side) => {
+        ctx.beginPath(); ctx.moveTo(0, side ? H : 0);
+        for (let x = 0; x <= W; x += 5) ctx.lineTo(x, boundary(x));
+        ctx.lineTo(W, side ? H : 0); ctx.closePath();
+        ctx.fillStyle = rgb(color, 0.045); ctx.fill();
+    });
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 5) x ? ctx.lineTo(x, boundary(x)) : ctx.moveTo(x, boundary(x));
+    ctx.strokeStyle = rgb(CYAN, 0.85); ctx.lineWidth = 1.8; ctx.stroke();
+    s.points.forEach(p => {
+        const y = p.y + Math.sin(s.time * 0.001 + p.phase) * 5;
+        const margin = y - boundary(p.x), color = margin < 0 ? CYAN : PURPLE;
+        if (Math.abs(margin) < 16) radialGlow(ctx, p.x, y, 10, color, 0.35);
+        ctx.beginPath(); ctx.arc(p.x, y, 2.8, 0, Math.PI * 2);
+        ctx.fillStyle = rgb(color, 0.85); ctx.fill();
+    });
+}
+
+// ─── Scene 8: Particle Orbits ────────────────────────────────────────────────
+
+function initOrbits(W, H) {
+    return { particles: Array.from({ length: 48 }, (_, i) => {
+        const angle = rnd(0, Math.PI * 2), radius = rnd(45, 190);
+        return { x: W / 2 + Math.cos(angle) * radius, y: H / 2 + Math.sin(angle) * radius,
+            vx: -Math.sin(angle) * 65, vy: Math.cos(angle) * 65, trail: [], color: i % 3 ? CYAN : PURPLE };
+    }) };
+}
+
+function drawOrbits(ctx, s, dt, mx, my, W, H) {
+    const step = dt / 1000;
+    radialGlow(ctx, mx, my, 30, PURPLE, 0.22);
+    s.particles.forEach(p => {
+        const dx = mx - p.x, dy = my - p.y, d = Math.max(Math.hypot(dx, dy), 20);
+        const force = Math.min(240, 14000 / d);
+        p.vx += (dx / d * force - dy / d * 15) * step;
+        p.vy += (dy / d * force + dx / d * 15) * step;
+        const damping = Math.exp(-0.13 * step);
+        p.vx *= damping; p.vy *= damping;
+        p.x += p.vx * step; p.y += p.vy * step;
+        if (p.x < 5 || p.x > W - 5) { p.x = Math.max(5, Math.min(W - 5, p.x)); p.vx *= -0.8; }
+        if (p.y < 5 || p.y > H - 5) { p.y = Math.max(5, Math.min(H - 5, p.y)); p.vy *= -0.8; }
+        p.trail.forEach(t => { t.age += dt; });
+        p.trail = p.trail.filter(t => t.age < 550);
+        p.trail.push({ x: p.x, y: p.y, age: 0 });
+        ctx.lineWidth = 1;
+        for (let i = 1; i < p.trail.length; i++) {
+            const a = p.trail[i - 1], b = p.trail[i];
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+            ctx.strokeStyle = rgb(p.color, (1 - a.age / 550) * 0.45); ctx.stroke();
+        }
+        radialGlow(ctx, p.x, p.y, 6, p.color, 0.45);
+        ctx.beginPath(); ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2);
+        ctx.fillStyle = rgb(p.color, 0.95); ctx.fill();
+    });
+}
+
+// ─── Scene 9: Inertia Game ───────────────────────────────────────────────────
+
+function spawnGameTarget(W, H, arrow, obstacles = []) {
+    // Choose the most distant candidate so a new target is never an instant hit.
+    let best = { x: W / 2, y: H / 2 }, distance = -1;
+    for (let i = 0; i < 12; i++) {
+        const candidate = { x: rnd(35, W - 35), y: rnd(65, H - 35) };
+        if (obstacles.some(o => Math.hypot(candidate.x - o.x, candidate.y - o.y) < o.r + 28)) continue;
+        const d = Math.hypot(candidate.x - arrow.x, candidate.y - arrow.y);
+        if (d > distance) { best = candidate; distance = d; }
+    }
+    return { ...best, vx: rnd(0, 1) < 0.5 ? -1 : 1, vy: rnd(-0.7, 0.7) };
+}
+
+function gameBurst(s, x, y, color, count = 30) {
+    for (let j = 0; j < count; j++) {
+        const angle = rnd(0, Math.PI * 2), speed = rnd(45, 210);
+        s.sparks.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+            age: 0, life: rnd(450, 850), color });
+    }
+}
+
+// This overlay lives on document.body, outside the hero's transformed container.
+function launchGameFireworks() {
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999';
+    canvas.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+    let raf, last, elapsed = 0, nextBurst = 0;
+    const particles = [];
+    function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+    resize();
+    window.addEventListener('resize', resize);
+    function stop() {
+        cancelAnimationFrame(raf);
+        window.removeEventListener('resize', resize);
+        canvas.remove();
+    }
+    function tick(ts) {
+        const dt = last === undefined ? 0 : Math.min(ts - last, 50);
+        last = ts; elapsed += dt;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (elapsed < 3600 && elapsed >= nextBurst) {
+            nextBurst += 260;
+            const x = rnd(0.1, 0.9) * canvas.width, y = rnd(0.1, 0.7) * canvas.height;
+            const color = [CYAN, PURPLE, [255, 211, 110]][rndInt(0, 3)];
+            for (let i = 0; i < 65; i++) {
+                const angle = rnd(0, Math.PI * 2), speed = rnd(60, 260);
+                particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, life: rnd(900, 1600), color });
+            }
+        }
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i]; p.age += dt;
+            if (p.age >= p.life) { particles.splice(i, 1); continue; }
+            const x = p.x, y = p.y;
+            p.vy += 65 * dt / 1000; p.x += p.vx * dt / 1000; p.y += p.vy * dt / 1000;
+            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(p.x, p.y);
+            ctx.strokeStyle = rgb(p.color, 1 - p.age / p.life); ctx.lineWidth = 2; ctx.stroke();
+        }
+        if (elapsed > 5400) stop();
+        else raf = requestAnimationFrame(tick);
+    }
+    raf = requestAnimationFrame(tick);
+    return stop;
+}
+
+function drawGameTrophy(ctx, W, H, time) {
+    const gold = [255, 211, 110], y = H / 2 + Math.sin(time * 0.002) * 4;
+    radialGlow(ctx, W / 2, y, 95, gold, 0.14);
+    ctx.save(); ctx.translate(W / 2, y);
+    ctx.strokeStyle = rgb(gold, 0.95); ctx.lineWidth = 2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-23, -28); ctx.lineTo(23, -28);
+    ctx.quadraticCurveTo(23, 10, 0, 12); ctx.quadraticCurveTo(-23, 10, -23, -28);
+    ctx.moveTo(-23, -21); ctx.bezierCurveTo(-49, -26, -39, 5, -16, 3);
+    ctx.moveTo(23, -21); ctx.bezierCurveTo(49, -26, 39, 5, 16, 3);
+    ctx.moveTo(0, 12); ctx.lineTo(0, 32); ctx.moveTo(-17, 33); ctx.lineTo(17, 33); ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+        const angle = i * Math.PI / 4 + time * 0.00015;
+        radialGlow(ctx, Math.cos(angle) * 65, Math.sin(angle) * 65, 3, gold, 0.5 + Math.sin(time * 0.004 + i) * 0.3);
+    }
+    ctx.restore();
+}
+
+function initInertiaGame(W, H, score) {
+    const arrow = { x: W / 2, y: H / 2, vx: 0, vy: 0, angle: -Math.PI / 2 };
+    return { arrow, score, target: spawnGameTarget(W, H, arrow), sparks: [], trail: [], respawn: 0,
+        dead: 0, shield: 900, tier: -1, obstacles: [], time: 0 };
+}
+
+function drawInertiaGame(ctx, s, dt, mx, my, W, H) {
+    s.time += dt;
+    // Progress is visual only; the shared score also preserves the completed state.
+    for (let i = 0; i < 10; i++) {
+        ctx.beginPath(); ctx.arc(W / 2 + (i - 4.5) * 13, 25, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = rgb(s.score.won ? [255, 211, 110] : CYAN, i < s.score.points ? 0.9 : 0.15); ctx.fill();
+    }
+    if (s.score.won) { drawGameTrophy(ctx, W, H, s.time); return; }
+    const a = s.arrow;
+    const tier = Math.floor(s.score.points / 3);
+    if (tier !== s.tier) {
+        s.tier = tier;
+        s.obstacles = tier >= 2 ? Array.from({ length: tier === 3 ? 3 : 2 }, (_, i) => ({
+            x: W * (i === 0 ? 0.25 : i === 1 ? 0.75 : 0.5),
+            y: H * (i === 2 ? 0.78 : 0.4), r: tier === 3 ? 15 : 12, phase: i * Math.PI,
+        })) : [];
+        s.shield = Math.max(s.shield, 800);
+        if (s.target && s.obstacles.some(o => Math.hypot(o.x - s.target.x, o.y - s.target.y) < o.r + 28))
+            s.target = spawnGameTarget(W, H, a, s.obstacles);
+    }
+    s.obstacles.forEach((o, i) => {
+        if (tier === 3) o.y = H * (i === 2 ? 0.78 : 0.4) + Math.sin(s.time * 0.0014 + o.phase) * 48;
+        ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(Math.PI / 4);
+        ctx.strokeStyle = 'rgba(255,110,150,0.8)'; ctx.lineWidth = 1;
+        ctx.strokeRect(-o.r * 0.7, -o.r * 0.7, o.r * 1.4, o.r * 1.4); ctx.restore();
+    });
+    if (s.dead > 0) {
+        s.dead = Math.max(0, s.dead - dt);
+        if (!s.dead) {
+            Object.assign(a, { x: W / 2, y: H / 2, vx: 0, vy: 0, angle: -Math.PI / 2 });
+            s.shield = 1200; s.trail = [];
+        }
+    }
+    s.shield = Math.max(0, s.shield - dt);
+    function destroyArrow() {
+        gameBurst(s, a.x, a.y, [255, 110, 150]);
+        s.score.points = Math.max(0, s.score.points - 1);
+        s.dead = 750; s.trail = [];
+    }
+    // Small physics steps keep steering and collision consistent across frame rates.
+    const steps = Math.max(1, Math.ceil(dt / 8));
+    const step = dt / steps / 1000;
+    for (let i = 0; i < steps; i++) {
+        if (s.dead || s.score.won) break;
+        if (s.target && tier >= 1) {
+            const speed = [0, 34, 52, 85][tier];
+            s.target.x += s.target.vx * speed * step; s.target.y += s.target.vy * speed * step;
+            if (s.target.x < 30 || s.target.x > W - 30) { s.target.vx *= -1; s.target.x = Math.max(30, Math.min(W - 30, s.target.x)); }
+            if (s.target.y < 55 || s.target.y > H - 30) { s.target.vy *= -1; s.target.y = Math.max(55, Math.min(H - 30, s.target.y)); }
+            s.obstacles.forEach(o => {
+                const dx = s.target.x - o.x, dy = s.target.y - o.y, d = Math.hypot(dx, dy);
+                if (d < o.r + 20) {
+                    s.target.x = o.x + (dx / (d || 1) || 1) * (o.r + 21);
+                    s.target.y = o.y + dy / (d || 1) * (o.r + 21);
+                    s.target.vx *= -1; s.target.vy *= -1;
+                }
+            });
+        }
+        const oldTipX = a.x + Math.cos(a.angle) * 14;
+        const oldTipY = a.y + Math.sin(a.angle) * 14;
+        let ax = (mx - a.x) * 2.8, ay = (my - a.y) * 2.8;
+        const acceleration = Math.hypot(ax, ay);
+        if (acceleration > 520) { ax *= 520 / acceleration; ay *= 520 / acceleration; }
+        a.vx = (a.vx + ax * step) * Math.exp(-0.65 * step);
+        a.vy = (a.vy + ay * step) * Math.exp(-0.65 * step);
+        a.x += a.vx * step; a.y += a.vy * step;
+        if (a.x < 14 || a.x > W - 14 || a.y < 14 || a.y > H - 14) { destroyArrow(); break; }
+        if (!s.shield && s.obstacles.some(o => Math.hypot(a.x - o.x, a.y - o.y) < o.r + 10)) { destroyArrow(); break; }
+        if (Math.hypot(a.vx, a.vy) > 4) {
+            const desired = Math.atan2(a.vy, a.vx);
+            const turn = Math.atan2(Math.sin(desired - a.angle), Math.cos(desired - a.angle));
+            a.angle += turn * (1 - Math.exp(-10 * step));
+        }
+        if (s.target) {
+            const tipX = a.x + Math.cos(a.angle) * 14, tipY = a.y + Math.sin(a.angle) * 14;
+            const dx = tipX - oldTipX, dy = tipY - oldTipY;
+            const t = Math.max(0, Math.min(1, ((s.target.x - oldTipX) * dx + (s.target.y - oldTipY) * dy) / (dx * dx + dy * dy || 1)));
+            if (Math.hypot(s.target.x - oldTipX - dx * t, s.target.y - oldTipY - dy * t) < 13
+                || Math.hypot(s.target.x - a.x, s.target.y - a.y) < 15) {
+                s.score.points++;
+                gameBurst(s, s.target.x, s.target.y, CYAN);
+                s.target = null;
+                s.respawn = 450;
+                if (s.score.points >= 10) {
+                    s.score.won = true;
+                    s.score.stopFireworks = launchGameFireworks();
+                }
+            }
+        }
+    }
+    if (!s.target && !s.score.won) {
+        s.respawn -= dt;
+        if (s.respawn <= 0) s.target = spawnGameTarget(W, H, a, s.obstacles);
+    }
+
+    s.trail.forEach(p => { p.age += dt; });
+    s.trail = s.trail.filter(p => p.age < 400);
+    if (!s.dead) s.trail.push({ x: a.x, y: a.y, age: 0 });
+    ctx.lineWidth = 1.5;
+    for (let i = 1; i < s.trail.length; i++) {
+        const p = s.trail[i - 1], q = s.trail[i];
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+        ctx.strokeStyle = rgb(CYAN, (1 - p.age / 400) * 0.35); ctx.stroke();
+    }
+    if (s.target) {
+        const pulse = 0.5 + Math.sin(s.time * 0.005) * 0.5;
+        radialGlow(ctx, s.target.x, s.target.y, 15 + pulse * 5, CYAN, 0.35);
+        radialGlow(ctx, s.target.x, s.target.y, 7, CYAN, 0.9);
+        ctx.beginPath(); ctx.arc(s.target.x, s.target.y, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(230,255,255,0.95)'; ctx.fill();
+    }
+    s.sparks.forEach(p => {
+        p.age += dt;
+        p.x += p.vx * dt / 1000; p.y += p.vy * dt / 1000;
+        const alpha = Math.max(0, 1 - p.age / p.life);
+        ctx.beginPath(); ctx.arc(p.x, p.y, 2 * alpha, 0, Math.PI * 2);
+        ctx.fillStyle = rgb(p.color, alpha); ctx.fill();
+    });
+    s.sparks = s.sparks.filter(p => p.age < p.life);
+
+    if (s.dead || s.score.won) return;
+    ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(a.angle);
+    ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(12, 0);
+    ctx.moveTo(5, -5); ctx.lineTo(12, 0); ctx.lineTo(5, 5);
+    ctx.strokeStyle = rgb(CYAN, s.shield > 0 ? 0.45 + Math.sin(s.time * 0.02) * 0.25 : 0.9);
+    ctx.lineWidth = 1.3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.restore();
+}
+
 // ─── Transition engine + component ───────────────────────────────────────────
 
-const SCENE_INITS = [initNeural, initClustering, initSignal, initDataFlow];
-const SCENE_DRAWS = [drawNeural, drawClustering, drawSignal, drawDataFlow];
+const SCENE_INITS = [initNeural, initClustering, initSignal, initDataFlow, initVector, initSurface, initClassification, initOrbits, initInertiaGame];
+const SCENE_DRAWS = [drawNeural, drawClustering, drawSignal, drawDataFlow, drawVector, drawSurface, drawClassification, drawOrbits, drawInertiaGame];
 
 function OrganicDataViz({ width = 500, height = 460 }) {
     const canvasRef = useRef(null);
     const mouseRef  = useRef({ x: width / 2, y: height / 2 });
+    const scoreRef = useRef({ points: 0, won: false, stopFireworks: null });
+    const controlsRef = useRef({ paused: false, target: null, index: 0 });
+    const [paused, setPaused] = useState(false);
 
     useEffect(() => {
         const canvas = canvasRef.current;
         const ctx    = canvas.getContext('2d');
         const mouse  = mouseRef.current;
+        const controls = controlsRef.current;
+        controls.index = 0;
+        controls.target = null;
 
         let idx      = 0;
-        let scene    = SCENE_INITS[0](width, height);
+        let scene    = SCENE_INITS[0](width, height, scoreRef.current);
         let opacity  = 0;
         let fadeDir  = 1;   // 1 = fading in, 0 = held, -1 = fading out
         let elapsed  = 0;
@@ -358,17 +722,22 @@ function OrganicDataViz({ width = 500, height = 460 }) {
             ctx.fillStyle = '#0d0d1a';
             ctx.fillRect(0, 0, width, height);
 
+            if (controls.target !== null) fadeDir = -1;
+            else if (controls.paused && fadeDir === -1) fadeDir = 1;
+
             if (fadeDir === 1) {
                 opacity = Math.min(1, opacity + dt / 850);
                 if (opacity >= 1) { fadeDir = 0; elapsed = 0; }
             } else if (fadeDir === 0) {
-                elapsed += dt;
+                if (!controls.paused) elapsed += dt;
                 if (elapsed >= sceneDur) fadeDir = -1;
             } else {
                 opacity = Math.max(0, opacity - dt / 850);
                 if (opacity <= 0) {
-                    idx      = (idx + 1) % SCENE_INITS.length;
-                    scene    = SCENE_INITS[idx](width, height);
+                    idx      = controls.target !== null ? controls.target : (idx + 1) % SCENE_INITS.length;
+                    controls.index = idx;
+                    controls.target = null;
+                    scene    = SCENE_INITS[idx](width, height, scoreRef.current);
                     fadeDir  = 1;
                     sceneDur = rnd(6000, 14000);
                 }
@@ -382,13 +751,16 @@ function OrganicDataViz({ width = 500, height = 460 }) {
         }
 
         raf = requestAnimationFrame(tick);
-        return () => cancelAnimationFrame(raf);
+        return () => {
+            cancelAnimationFrame(raf);
+            if (scoreRef.current.stopFireworks) scoreRef.current.stopFireworks();
+        };
     }, [width, height]);
 
     function handleMouseMove(e) {
         const rect = canvasRef.current.getBoundingClientRect();
-        mouseRef.current.x = e.clientX - rect.left;
-        mouseRef.current.y = e.clientY - rect.top;
+        mouseRef.current.x = (e.clientX - rect.left) * width / rect.width;
+        mouseRef.current.y = (e.clientY - rect.top) * height / rect.height;
     }
 
     function handleMouseLeave() {
@@ -396,14 +768,39 @@ function OrganicDataViz({ width = 500, height = 460 }) {
         mouseRef.current.y = height / 2;
     }
 
-    return React.createElement('canvas', {
+    function togglePause() {
+        controlsRef.current.paused = !controlsRef.current.paused;
+        setPaused(controlsRef.current.paused);
+    }
+
+    function navigate(direction) {
+        const controls = controlsRef.current;
+        const from = controls.target !== null ? controls.target : controls.index;
+        controls.target = (from + direction + SCENE_INITS.length) % SCENE_INITS.length;
+    }
+
+    return React.createElement('div', { style: { width, maxWidth: '100%' } },
+        React.createElement('div', { className: 'viz-controls-zone' },
+        React.createElement('div', {
+            role: 'group', 'aria-label': 'Visualization controls',
+            className: 'viz-controls',
+        },
+        React.createElement('button', { type: 'button', onClick: () => navigate(-1), 'aria-label': 'Previous effect' }, '<'),
+        React.createElement('button', {
+            type: 'button', onClick: togglePause,
+            'aria-label': paused ? 'Resume automatic transitions' : 'Pause automatic transitions',
+        }, React.createElement('svg', { width: 12, height: 12, viewBox: '0 0 12 12', fill: 'currentColor', 'aria-hidden': true },
+            React.createElement('path', { d: paused ? 'M3 1 L11 6 L3 11 Z' : 'M2 1 H5 V11 H2 Z M7 1 H10 V11 H7 Z' }))),
+        React.createElement('button', { type: 'button', onClick: () => navigate(1), 'aria-label': 'Next effect' }, '>'))),
+        React.createElement('canvas', {
         ref: canvasRef,
         width,
         height,
         onMouseMove: handleMouseMove,
         onMouseLeave: handleMouseLeave,
-        style: { display: 'block', borderRadius: '12px', cursor: 'crosshair' },
-    });
+        'aria-label': 'Interactive data visualization',
+        style: { display: 'block', width: '100%', height: 'auto', borderRadius: '12px', cursor: 'crosshair' },
+    }));
 }
 
 const _mount = document.getElementById('hero-viz');
