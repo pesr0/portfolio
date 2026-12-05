@@ -53,7 +53,7 @@ function drawNeural(ctx, s, dt, mx, my, W, H) {
     s.nodes.forEach(n => {
         n.phase += n.phaseSpd;
         const dx = mx - n.x, dy = my - n.y, d = Math.hypot(dx, dy);
-        if (d < 130 && d > 0.1) { n.vx += (dx / d) * 0.014; n.vy += (dy / d) * 0.014; }
+        if (d < 130 && d > 0.1) { n.vx += (dx / d) * 0.024; n.vy += (dy / d) * 0.024; }
         n.vx *= 0.986; n.vy *= 0.986;
         n.x = Math.max(15, Math.min(W - 15, n.x + n.vx));
         n.y = Math.max(15, Math.min(H - 15, n.y + n.vy));
