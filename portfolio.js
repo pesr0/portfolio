@@ -24,23 +24,9 @@ window.addEventListener('scroll', () => {
     }
 });
 
-// ─── UI: Cursor Glow ──────────────────────────────────────────────────
-const cursorGlow = document.getElementById('cursor-glow');
-
-document.addEventListener('mousemove', (e) => {
-    cursorGlow.style.left = e.clientX + 'px';
-    cursorGlow.style.top = e.clientY + 'px';
-    cursorGlow.style.opacity = '1';
-});
-
-document.addEventListener('mouseleave', () => {
-    cursorGlow.style.opacity = '0';
-});
-
 // ─── Canvas: Animação de Rede Neural no Background ────────────────────
 const canvas = document.getElementById('network-canvas');
 const ctx = canvas.getContext('2d');
-const interactiveBg = document.getElementById('interactive-bg');
 
 let width, height;
 let particles = [];
@@ -109,13 +95,6 @@ let mouse = { x: null, y: null };
 window.addEventListener('mousemove', function(e) {
     mouse.x = e.x;
     mouse.y = e.y;
-    let xPercent = (e.x / window.innerWidth) * 100;
-    let yPercent = (e.y / window.innerHeight) * 100;
-    interactiveBg.style.background = `
-        radial-gradient(circle at ${xPercent}% ${yPercent}%, rgba(0, 243, 255, 0.08) 0%, transparent 40%),
-        radial-gradient(circle at ${100 - xPercent}% ${100 - yPercent}%, rgba(176, 38, 255, 0.08) 0%, transparent 50%),
-        #050505
-    `;
 });
 
 window.addEventListener('resize', function() {
