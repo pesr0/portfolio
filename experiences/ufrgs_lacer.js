@@ -2,7 +2,7 @@
 // To add a new experience: create a new .js file and add its <script> tag to index.html.
 window.PORTFOLIO_EXPERIENCES = window.PORTFOLIO_EXPERIENCES || [];
 window.PORTFOLIO_EXPERIENCES.push({
-    order: 3,
+    order: 5,
     company: 'UFRGS LACER',
     role: 'Undergraduate Researcher',
     // Available colors: neon-blue | neon-purple | neon-green
